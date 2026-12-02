@@ -1,5 +1,5 @@
 
-name: Build Shifa2 Android APK
+name: Build and Verify Shifa2
 
 on:
   workflow_dispatch:
@@ -12,7 +12,7 @@ permissions:
 
 jobs:
   build:
-    name: Build and Verify Shifa2
+    name: Build Shifa2 APK
     runs-on: ubuntu-22.04
     timeout-minutes: 40
 
@@ -26,62 +26,51 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      # FIX: Use setup-android v4
+      # Do not install deprecated SDK tools
       - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Install Android SDK packages
-        run: |
-          yes | sdkmanager --licenses
-          sdkmanager --install \
-            "platform-tools" \
-            "platforms;android-35" \
-            "build-tools;35.0.0"
+        uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools'
 
       - name: Verify Android SDK
         run: |
-          sdkmanager --list_installed
-          adb version
           java -version
+          adb version
+          sdkmanager --version
 
-      - name: Validate project structure
+      - name: Install Android SDK packages
         run: |
-          echo "Checking Shifa2 project..."
+          sdkmanager --licenses
+          sdkmanager \
+            "platforms;android-35" \
+            "build-tools;35.0.0"
 
-          test -f settings.gradle -o -f settings.gradle.kts
+      - name: Validate project
+        run: |
+          test -f settings.gradle || test -f settings.gradle.kts
           test -d app
-          test -f app/build.gradle -o -f app/build.gradle.kts
           test -f app/src/main/AndroidManifest.xml
-
-          echo "Project structure verified."
+          test -f app/build.gradle || test -f app/build.gradle.kts
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Prepare Gradle wrapper
+      - name: Build APK
         run: |
           chmod +x gradlew
-          ./gradlew --version
-
-      - name: Build Shifa2 Debug APK
-        run: |
           ./gradlew --no-daemon clean :app:assembleDebug
 
       - name: Verify APK
         run: |
-          APK="app/build/outputs/apk/debug/app-debug.apk"
+          test -f app/build/outputs/apk/debug/app-debug.apk
+          ls -lh app/build/outputs/apk/debug/app-debug.apk
 
-          if [ ! -f "$APK" ]; then
-            echo "ERROR: APK was not generated."
-            exit 1
-          fi
-
-          ls -lh "$APK"
-          file "$APK"
-
-      - name: Upload Shifa2 APK
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: Shifa2-debug-apk
+          name: Shifa2-Android-APK
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30
+          
